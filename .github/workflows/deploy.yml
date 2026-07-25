@@ -29,3 +29,22 @@ jobs:
           tags: |
             ghcr.io/saminasry/pastebin:latest
             ghcr.io/saminasry/pastebin:${{ github.sha }}
+ 
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: deploy over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd ~/pastebin
+            git pull
+            docker compose pull
+            docker compose up -d
+            docker image prune -f
