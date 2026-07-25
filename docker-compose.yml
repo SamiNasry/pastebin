@@ -14,7 +14,6 @@ services:
       retries: 5
 
   migrate:
-    
     image: ghcr.io/saminasry/pastebin:latest
     command: ["uv", "run", "alembic", "upgrade", "head"]
     environment:
@@ -24,8 +23,8 @@ services:
         condition: service_healthy
 
   app:
-     image: ghcr.io/saminasry/pastebin:latest 
-     ports:
+    image: ghcr.io/saminasry/pastebin:latest
+    ports:
       - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL}
@@ -34,7 +33,7 @@ services:
         condition: service_completed_successfully
 
   worker:
-     image: ghcr.io/saminasry/pastebin:latest
+    image: ghcr.io/saminasry/pastebin:latest
     command: ["uv", "run", "python", "-m", "worker.cleanup"]
     environment:
       DATABASE_URL: ${DATABASE_URL}
