@@ -9,6 +9,7 @@
     {{ paste.language }} ·
     {{ paste.created_at.strftime('%Y-%m-%d %H:%M') }} UTC
     {% if paste.expires_at %} · expires {{ paste.expires_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}
+    · {{ views }} view{{ '' if views == 1 else 's' }}
     {% if burned %}
   <p style="color:#e88;">This paste was set to burn after reading. It has now been deleted.</p>
 {% endif %}

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, update
 
 from app.ids import generate_delete_token, generate_id
 from app.models import Paste
@@ -90,3 +90,16 @@ async def delete_paste(db: AsyncSession, paste_id: str, token: str) -> bool:
     return result.rowcount > 0
 
 
+async def increment_views(db: AsyncSession, paste_id: str) -> int | None:
+    """Atomic increment: `views = views + 1` happens inside Postgres, so concurrent
+    readers never lose an update the way a read-modify-write in Python would."""
+    stmt = (
+        update(Paste)
+        .where(Paste.id == paste_id)
+        .values(views=Paste.views + 1)
+        .returning(Paste.views)
+    )
+    result = await db.execute(stmt)
+    views = result.scalar_one_or_none()
+    await db.commit()
+    return views

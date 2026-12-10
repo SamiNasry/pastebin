@@ -45,7 +45,7 @@ Single table, `pastes`:
 | `burn_after_read` | `Boolean` | |
 | `password_hash` | `String(255)`, nullable | bcrypt |
 | `delete_token` | `String(64)` | Returned once at creation, required to delete |
-| `views` | `Integer` | Counter |
+| `views` | `Integer` | Incremented atomically in SQL (`views = views + 1`) on each HTML view |
 
 The ID is the primary key. There is no separate auto-incrementing integer, because a sequential ID would let anyone enumerate every paste on the service and would leak total volume. The security model is unguessability, not authentication — the same model an unlisted video link uses. Possession of the link is authorization.
 
@@ -129,11 +129,11 @@ Ubuntu VPS, Docker and Docker Compose, no other software installed by hand beyon
 
 On every pull request, GitHub Actions runs the test suite against a real Postgres service container — the same reasoning that applies to local testing applies here: mocking the database would test the framework, not the atomic-delete and constraint-based logic that the application actually depends on.
 
-On merge to `main`:
+On merge to `main` (one workflow, each job depending on the previous one):
 
-1. Tests run again.
-2. A new image is built and pushed to GitHub Container Registry, tagged with both `latest` and the commit SHA. Tagging by SHA means rollback is deploying a previous tag rather than reverting a commit and rebuilding.
-3. GitHub Actions connects to the VPS over SSH, using a key stored as a repository secret and scoped to a dedicated deploy key on the server, pulls the new image, and restarts the containers, then prunes old images so disk usage doesn't grow unbounded across deploys.
+1. Tests run again, and the build job `needs` them: a red test run on `main` never produces an image.
+2. The Compose file is validated (`docker compose config`), then a new image is built and pushed to GitHub Container Registry, tagged with both `latest` and the commit SHA. Tagging by SHA means rollback is deploying a previous tag rather than reverting a commit and rebuilding.
+3. GitHub Actions connects to the VPS over SSH, using a key stored as a repository secret and scoped to a dedicated deploy key on the server, pulls the new image, and restarts the containers. It then polls `/health` on the new app container and fails the job if it does not come up, and finally prunes old images so disk usage doesn't grow unbounded across deploys.
 
 No manual step touches the server during a normal deploy. Every step in the pipeline was performed by hand first, then automated — the deployment process was not written until it had already been done manually and understood.
 
@@ -164,7 +164,8 @@ The create endpoint was excluded from this test, since it is intentionally rate-
 - Backup restore has not been tested.
 - No metrics dashboard (Prometheus/Grafana) or structured logging yet.
 - No public uptime monitor.
-- CI does not currently validate the Compose file's syntax before deploy, and the deploy step does not verify container health after restart — a malformed config was caught manually during development rather than by the pipeline. This is a planned addition.
+- Deploys recreate the single app container, so there is a second or two of downtime; two replicas with a rolling restart would remove it.
+- The password-unlock form is not rate-limited at the Nginx layer yet (only paste creation is); bcrypt slows guessing but does not stop it.
 
 ## Local development
 
