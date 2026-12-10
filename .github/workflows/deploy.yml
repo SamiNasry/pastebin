@@ -1,11 +1,50 @@
-name: build and push
+name: test, build and deploy
 
 on:
   push:
     branches: [main]
 
 jobs:
+  # Same suite as test.yml. Repeated here so that `build` can depend on it: a red test
+  # run on main must never produce an image, let alone a deploy.
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pastebin
+          POSTGRES_PASSWORD: pastebin
+          POSTGRES_DB: pastebin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://pastebin:pastebin@localhost:5432/pastebin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: install dependencies
+        run: uv sync --frozen
+
+      - name: run migrations
+        run: uv run alembic upgrade head
+
+      - name: run tests
+        run: uv run pytest -v
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -13,6 +52,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: validate compose file
+        run: docker compose -f docker-compose.yml config --quiet
+        env:
+          POSTGRES_USER: x
+          POSTGRES_PASSWORD: x
+          POSTGRES_DB: x
+          DATABASE_URL: x
 
       - name: log in to GHCR
         uses: docker/login-action@v3
@@ -29,7 +76,6 @@ jobs:
           tags: |
             ghcr.io/saminasry/pastebin:latest
             ghcr.io/saminasry/pastebin:${{ github.sha }}
- 
 
   deploy:
     needs: build
@@ -43,8 +89,12 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
+            set -e
             cd ~/pastebin
             git pull
             docker compose pull
             docker compose up -d
+            # Fail the job if the new app container does not come up healthy.
+            curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/health
+            echo
             docker image prune -f

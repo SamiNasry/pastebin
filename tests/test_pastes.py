@@ -53,3 +53,20 @@ async def test_burn_after_read_serves_exactly_once(client):
 
     successes = [r for r in results if r.status_code == 200]
     assert len(successes) == 1
+
+
+async def test_health_is_not_shadowed_by_paste_route(client):
+    res = await client.get("/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
+async def test_html_view_increments_views_atomically(client):
+    res = await client.post("/api/pastes", json={"content": "count me"})
+    paste_id = res.json()["id"]
+
+    await asyncio.gather(*[client.get(f"/{paste_id}") for _ in range(10)])
+
+    last = await client.get(f"/{paste_id}")
+    assert last.status_code == 200
+    assert "11 views" in last.text

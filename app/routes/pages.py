@@ -77,10 +77,16 @@ async def _render_paste(
         if paste is None:
             raise HTTPException(status_code=404, detail="not found")
         burned = True
+        views = 1
+    else:
+        views = await paste_service.increment_views(db, paste_id)
+        if views is None:
+            # Deleted between the read and the increment.
+            raise HTTPException(status_code=404, detail="not found")
 
     return templates.TemplateResponse(
         request=request,
         name="paste.html",
-        context={"paste": paste, "burned": burned},
+        context={"paste": paste, "burned": burned, "views": views},
         headers={"Cache-Control": "no-store"},
     )

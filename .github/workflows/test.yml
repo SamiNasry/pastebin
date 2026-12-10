@@ -1,9 +1,8 @@
 name: tests
 
 on:
+  # Pushes to main are tested by deploy.yml, where the build depends on the result.
   pull_request:
-  push:
-    branches: [main]
 
 jobs:
   test:
